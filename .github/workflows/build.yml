@@ -34,11 +34,41 @@ jobs:
           cp .pio/build/t_halow_v1/partitions.bin dist/partitions.bin
           python -m esptool --chip esp32s3 merge_bin \
             -o dist/T_HaLow_FACTORY_FLASH_0x0.bin \
-            --flash_mode qio --flash_freq 80m --flash_size 16MB \
+            --flash_mode dio --flash_freq 80m --flash_size 16MB \
             0x0 .pio/build/t_halow_v1/bootloader.bin \
             0x8000 .pio/build/t_halow_v1/partitions.bin \
             0x10000 .pio/build/t_halow_v1/firmware.bin
           python tools/create_manifest.py
+      - name: Validate ESP32-S3 image before publishing
+        run: |
+          python - <<'PY_CHECK'
+          from pathlib import Path
+          import struct
+          firmware = Path('dist/T_HaLow_FACTORY_FLASH_0x0.bin').read_bytes()
+          # ESP32-S3 image header: byte 2 = flash mode, 2 = DIO.
+          for address, section in [(0, 'bootloader'), (0x10000, 'application')]:
+              assert len(firmware) > address + 24, f'{section}: image too short'
+              header = firmware[address:address+24]
+              assert header[0] == 0xE9, f'{section}: missing ESP image magic'
+              assert header[2] == 2, f'{section}: expected DIO (2), got {header[2]}'
+              assert header[3] == 0x4F, f'{section}: expected 16MB/80MHz, got 0x{header[3]:02X}'
+          table = firmware[0x8000:0x9000]
+          expected = [(b'nvs', 0x9000, 0x5000),
+                      (b'otadata', 0xE000, 0x2000),
+                      (b'app0', 0x10000, 0x640000),
+                      (b'app1', 0x650000, 0x640000)]
+          found = {}
+          for pos in range(0, 0x1000, 32):
+              entry = table[pos:pos+32]
+              if len(entry) < 32 or struct.unpack_from('<H', entry)[0] != 0x50AA:
+                  break
+              _magic, _typ, _sub, offset, size = struct.unpack_from('<HBBII', entry)
+              name = entry[12:28].split(b'\x00', 1)[0]
+              found[name] = (offset, size)
+          for name, offset, size in expected:
+              assert found.get(name) == (offset, size), f'{name!r}: wrong partition: {found.get(name)}'
+          print('PASS: ESP32-S3, DIO flash, 16MB/80MHz, expected partition layout')
+          PY_CHECK
       - uses: actions/upload-artifact@v4
         with:
           name: T-HaLow-WEB-FLASH-PROTOTYPE
