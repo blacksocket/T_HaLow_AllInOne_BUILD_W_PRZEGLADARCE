@@ -1,0 +1,47 @@
+name: Build T-HaLow ESP32-S3 firmware (PROTOTYPE)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install PlatformIO and esptool
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install 'platformio>=6.1,<7' 'esptool>=4.8,<5'
+      - name: Generate unique access passwords (per build)
+        run: |
+          python tools/set_unique_passwords.py
+      - name: Build ESP32-S3 application
+        run: pio run -e t_halow_v1
+      - name: Create browser-flashable factory image
+        run: |
+          mkdir -p dist
+          cp .pio/build/t_halow_v1/firmware.bin dist/T_HaLow_APP_OTA.bin
+          cp .pio/build/t_halow_v1/bootloader.bin dist/bootloader.bin
+          cp .pio/build/t_halow_v1/partitions.bin dist/partitions.bin
+          python -m esptool --chip esp32s3 merge_bin \
+            -o dist/T_HaLow_FACTORY_FLASH_0x0.bin \
+            --flash_mode qio --flash_freq 80m --flash_size 16MB \
+            0x0 .pio/build/t_halow_v1/bootloader.bin \
+            0x8000 .pio/build/t_halow_v1/partitions.bin \
+            0x10000 .pio/build/t_halow_v1/firmware.bin
+          python tools/create_manifest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T-HaLow-WEB-FLASH-PROTOTYPE
+          path: |
+            dist/*
+          retention-days: 30
