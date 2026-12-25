@@ -71,3 +71,370 @@ input{font-size:14px}.foot{margin-top:20px;color:#91acbd;font-size:13px}
 <section class="card" style="margin-top:16px"><h2>Zdjecie OV5640</h2><p class="muted">Przycisk pobiera aktualna klatke JPEG. To nie jest strumien przez Ethernet RJ45.</p>
 <button onclick="shot()">Odśwież zdjęcie</button><img id="image" alt="Brak obrazu — sprawdź taśmę kamery i jej zgodność z T-HaLow"></section>
 <section class="card" style="margin-top:16px"><h2>Tryb HaLow</h2>
+<p class="muted">Domyslnie program NIE zmienia ustawien TX-AH. Ten przycisk wysle komende AT dopiero po Twoim wyborze.</p>
+<select id="mode"><option value="">Bez zmiany</option><option value="STA">STA</option><option value="AP">AP</option></select>
+<button onclick="setMode()">Ustaw tryb</button><p class="muted" id="modeinfo"></p></section>
+<section class="card" style="margin-top:16px"><h2>Aktualizacja przez WWW (OTA)</h2>
+<p>Po wykonaniu kopii fabrycznego firmware ESP32-S3 możesz wgrać <b>skompilowany plik firmware.bin</b> bez USB.</p>
+<form action="/update" method="POST" enctype="multipart/form-data"><input type="file" name="firmware" accept=".bin" required> <button type="submit">Aktualizuj ESP32-S3</button></form></section>
+<p class="foot">Port Ethernet RJ45 i siec Wi-Fi HaLow sa obsługiwane przez oddzielny firmware TX-AH (bridge). Ten panel dziala przez Wi-Fi 2,4 GHz ESP32-S3 pod http://192.168.4.1. microSD jest wylaczone z powodu TFT bez CS.</p>
+<script>
+async function status(){try{const r=await fetch('/api/status',{cache:'no-store'}); const x=await r.json();
+const put=(id,t)=>document.getElementById(id).textContent=t;
+put('ah',!x.radio?'Brak odpowiedzi':x.connected?'POLACZONY':'Rozlaczony');
+put('rssi',x.rssi||'---'); put('cam',x.camera?'GOTOWA':'BRAK'); put('bat',x.battery_adc+' ADC');
+put('home-status',x.wifi_connected?('POŁĄCZONY: '+x.wifi_ssid):(x.wifi_connecting?'ŁĄCZENIE...':'BRAK POŁĄCZENIA'));
+put('home-ip',x.wifi_connected?x.wifi_ip:'---'); put('home-note',x.wifi_note||'');}catch(e){}}
+function shot(){document.getElementById('image').src='/capture.jpg?t='+Date.now()}
+async function setMode(){const v=document.getElementById('mode').value;if(!v)return;
+if(!confirm('Zmienić tryb modułu HaLow na '+v+'? Może to zerwać bieżące połączenie.'))return;
+const r=await fetch('/api/halow/mode',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'mode='+encodeURIComponent(v)});
+document.getElementById('modeinfo').textContent=await r.text();status();}
+async function joinHome(e){e.preventDefault();const f=document.getElementById('home-form');
+const form=new URLSearchParams(new FormData(f));
+const r=await fetch('/api/wifi/connect',{method:'POST',body:form});
+const msg=await r.text();document.getElementById('home-note').textContent=msg;f.elements.password.value='';status();}
+async function forgetHome(){if(!confirm('Usunąć zapisane dane domowej sieci Wi-Fi?'))return;
+const r=await fetch('/api/wifi/forget',{method:'POST'});
+document.getElementById('home-note').textContent=await r.text();status();}
+status();setInterval(status,4500);
+</script></main></body></html>
+)HTML";
+
+bool requireAuth() {
+  if (web.authenticate(PANEL_ADMIN_USER, PANEL_ADMIN_PASS)) return true;
+  web.requestAuthentication();
+  return false;
+}
+
+String queryRadio(const String &command, unsigned long timeoutMs = 900) {
+  // Odpowiedzi TX-AH moga byc rozne dla roznych wersji firmware.
+  while (radio.available()) radio.read();
+  radio.print(command);
+  radio.print("\r\n");
+  String result;
+  result.reserve(320);
+  const unsigned long start = millis();
+  while ((millis() - start) < timeoutMs) {
+    while (radio.available()) {
+      int v = radio.read();
+      if (v >= 0 && result.length() < 1024) result += char(v);
+    }
+    if (result.indexOf("OK") >= 0 || result.indexOf("ERROR") >= 0 ||
+        result.indexOf("+CONNECTED") >= 0 || result.indexOf("+DISCONNECT") >= 0) break;
+    delay(2);
+  }
+  latestRadioResponse = result;
+  return result;
+}
+
+void pollRadio() {
+  String state = queryRadio("AT+CONN_STATE");
+  radioResponding = state.length() > 0;
+  radioConnected = state.indexOf("+CONNECTED") >= 0;
+  if (radioConnected) {
+    String response = queryRadio("AT+RSSI=1");
+    // Zachowujemy tekst zamiast zgadywac jego format/liczbe dBm.
+    int i = response.indexOf("RSSI");
+    if (i >= 0) {
+      int colon = response.indexOf(':', i);
+      if (colon >= 0) {
+        String s = response.substring(colon + 1);
+        s.trim();
+        int nl = s.indexOf('\n');
+        if (nl >= 0) s = s.substring(0, nl);
+        rssiText = s.substring(0, 22);
+      }
+    }
+  } else {
+    rssiText = "---";
+  }
+  batteryAdc = analogRead(PIN_BATTERY_ADC);
+}
+
+void drawPanel() {
+  const uint16_t NAVY = 0x0923, CYAN = 0x06FF, GRAY = 0xA514;
+  tft.fillScreen(NAVY);
+  tft.setTextWrap(false);
+  tft.setTextSize(2);
+  tft.setTextColor(CYAN);
+  tft.setCursor(14, 14); tft.print("T-HaLow");
+  tft.drawFastHLine(12, 43, 216, GRAY);
+  tft.setTextSize(1);
+  tft.setTextColor(ST77XX_WHITE);
+  tft.setCursor(14, 65); tft.print("TX-AH: ");
+  tft.print(radioResponding ? (radioConnected ? "CONNECTED" : "DISCONNECTED") : "NO REPLY");
+  tft.setCursor(14, 87); tft.print("RSSI: "); tft.print(rssiText);
+  tft.setCursor(14, 109); tft.print("OV5640: "); tft.print(cameraReady ? "OK" : "NOT READY");
+  tft.setCursor(14, 131); tft.print("Battery ADC: "); tft.print(batteryAdc);
+  tft.setCursor(14, 153); tft.print("Ethernet: TX-AH bridge");
+  tft.setCursor(14, 175); tft.print("Home WiFi: ");
+  tft.print(WiFi.status() == WL_CONNECTED ? "CONNECTED" : "OFFLINE");
+  tft.setTextColor(CYAN);
+  tft.setCursor(14, 193);
+  tft.print(WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("AP: 192.168.4.1"));
+  tft.setTextColor(GRAY);
+  tft.setCursor(14, 221); tft.print("SD disabled / no TFT CS");
+}
+
+bool initCamera() {
+  camera_config_t c = {};
+  c.ledc_channel = LEDC_CHANNEL_0;
+  c.ledc_timer = LEDC_TIMER_0;
+  c.pin_d0 = CAM_PIN_D0;
+  c.pin_d1 = CAM_PIN_D1;
+  c.pin_d2 = CAM_PIN_D2;
+  c.pin_d3 = CAM_PIN_D3;
+  c.pin_d4 = CAM_PIN_D4;
+  c.pin_d5 = CAM_PIN_D5;
+  c.pin_d6 = CAM_PIN_D6;
+  c.pin_d7 = CAM_PIN_D7;
+  c.pin_xclk = CAM_PIN_XCLK;
+  c.pin_pclk = CAM_PIN_PCLK;
+  c.pin_vsync = CAM_PIN_VSYNC;
+  c.pin_href = CAM_PIN_HREF;
+  c.pin_sccb_sda = CAM_PIN_SIOD;
+  c.pin_sccb_scl = CAM_PIN_SIOC;
+  c.pin_pwdn = CAM_PIN_PWDN;
+  c.pin_reset = CAM_PIN_RESET;
+  c.xclk_freq_hz = 20000000;
+  c.pixel_format = PIXFORMAT_JPEG;
+  const bool ram = psramFound();
+  c.frame_size = ram ? FRAMESIZE_VGA : FRAMESIZE_QVGA;
+  c.jpeg_quality = 12;
+  c.fb_count = 1;
+  c.fb_location = ram ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
+  c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+  esp_err_t err = esp_camera_init(&c);
+  if (err != ESP_OK) {
+    Serial.printf("Camera init error: 0x%X\n", (unsigned)err);
+    return false;
+  }
+  return true;
+}
+
+void handleCapture() {
+  if (!requireAuth()) return;
+  if (!cameraReady) {
+    web.send(503, "text/plain; charset=utf-8", "OV5640 nie zostala uruchomiona. Sprawdz modul i tasme FPC.");
+    return;
+  }
+  camera_fb_t *frame = esp_camera_fb_get();
+  if (!frame) {
+    web.send(503, "text/plain", "Nie mozna pobrac klatki kamery.");
+    return;
+  }
+  web.sendHeader("Cache-Control", "no-store");
+  web.setContentLength(frame->len);
+  web.send(200, "image/jpeg", "");
+  WiFiClient client = web.client();
+  client.write(frame->buf, frame->len);
+  esp_camera_fb_return(frame);
+}
+
+String jsonEscape(const String &src) {
+  String out;
+  out.reserve(src.length() + 8);
+  for (size_t i = 0; i < src.length(); ++i) {
+    char c = src[i];
+    if (c == '\\' || c == '\"') { out += '\\'; out += c; }
+    else if (c == '\n') out += "\\n";
+    else if (c == '\r') out += "\\r";
+    else if (c == '\t') out += "\\t";
+    else if (static_cast<uint8_t>(c) < 0x20) out += '?';
+    else out += c;
+  }
+  return out;
+}
+
+void startHomeConnection(const String &ssid, const String &password) {
+  pendingWifiSsid = ssid;
+  pendingWifiPassword = password;
+  wifiConnectPending = true;
+  wifiStartMillis = millis();
+  wifiNote = "Trwa łączenie z routerem 2,4 GHz";
+  WiFi.begin(ssid.c_str(), password.c_str());
+}
+
+void checkHomeConnection() {
+  if (!wifiConnectPending) return;
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiPrefs.begin("homewifi", false);
+    wifiPrefs.putString("ssid", pendingWifiSsid);
+    wifiPrefs.putString("password", pendingWifiPassword);
+    wifiPrefs.end();
+    wifiNote = "Połączono. Zapisano ustawienia sieci.";
+    wifiConnectPending = false;
+    pendingWifiPassword = "";
+  } else if (millis() - wifiStartMillis > WIFI_CONNECT_TIMEOUT) {
+    wifiNote = "Brak połączenia. Sprawdź SSID, hasło i pasmo 2,4 GHz.";
+    wifiConnectPending = false;
+    pendingWifiPassword = "";
+    WiFi.disconnect(false, false);
+  }
+}
+
+void handleWifiConnect() {
+  if (!requireAuth()) return;
+  String ssid = web.arg("ssid");
+  String password = web.arg("password");
+  if (ssid.isEmpty() || ssid.length() > 32 || password.length() > 63 ||
+      (!password.isEmpty() && password.length() < 8)) {
+    web.send(400, "text/plain; charset=utf-8", "Błędny SSID lub hasło (WPA: 8–63 znaków).");
+    return;
+  }
+  startHomeConnection(ssid, password);
+  web.send(202, "text/plain; charset=utf-8", "Łączenie rozpoczęte. Status pojawi się poniżej.");
+}
+
+void handleWifiForget() {
+  if (!requireAuth()) return;
+  wifiPrefs.begin("homewifi", false);
+  wifiPrefs.remove("ssid");
+  wifiPrefs.remove("password");
+  wifiPrefs.end();
+  wifiConnectPending = false;
+  pendingWifiPassword = "";
+  WiFi.disconnect(false, true);
+  wifiNote = "Usunięto zapisane ustawienia Wi-Fi.";
+  web.send(200, "text/plain; charset=utf-8", wifiNote);
+}
+
+void handleStatus() {
+  if (!requireAuth()) return;
+  String body = "{\"radio\":";
+  body += radioResponding ? "true" : "false";
+  body += ",\"connected\":";
+  body += radioConnected ? "true" : "false";
+  body += ",\"camera\":";
+  body += cameraReady ? "true" : "false";
+  body += ",\"battery_adc\":";
+  body += String(batteryAdc);
+  body += ",\"rssi\":\"";
+  // RSSI pole ze sterownika; odsiewamy specjalne znaki JSON
+  for (size_t i = 0; i < rssiText.length(); ++i) {
+    char c = rssiText.charAt(i);
+    if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == ' ' || c == 'd' || c == 'B' || c == 'm') body += c;
+  }
+  body += "\",\"wifi_connected\":";
+  body += WiFi.status() == WL_CONNECTED ? "true" : "false";
+  body += ",\"wifi_connecting\":";
+  body += wifiConnectPending ? "true" : "false";
+  body += ",\"wifi_ssid\":\"" + jsonEscape(WiFi.status() == WL_CONNECTED ? WiFi.SSID() : String("")) + "\"";
+  body += ",\"wifi_ip\":\"" + jsonEscape(WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("")) + "\"";
+  body += ",\"wifi_note\":\"" + jsonEscape(wifiNote) + "\"}";
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "application/json", body);
+}
+
+void handleMode() {
+  if (!requireAuth()) return;
+  String mode = web.arg("mode");
+  if (mode != "STA" && mode != "AP") {
+    web.send(400, "text/plain", "Wybierz STA albo AP.");
+    return;
+  }
+  String response = queryRadio(String("AT+MODE=") + mode, 1200);
+  web.send(200, "text/plain; charset=utf-8", String("TX-AH: ") + response);
+}
+
+void setupWeb() {
+  web.on("/", HTTP_GET, []() {
+    if (!requireAuth()) return;
+    web.send_P(200, "text/html; charset=utf-8", PAGE);
+  });
+  web.on("/api/status", HTTP_GET, handleStatus);
+  web.on("/capture.jpg", HTTP_GET, handleCapture);
+  web.on("/api/halow/mode", HTTP_POST, handleMode);
+  web.on("/api/wifi/connect", HTTP_POST, handleWifiConnect);
+  web.on("/api/wifi/forget", HTTP_POST, handleWifiForget);
+  web.on("/update", HTTP_POST,
+    []() {
+      if (!requireAuth()) return;
+      bool ok = updateStarted && !Update.hasError();
+      web.send(200, "text/html; charset=utf-8", ok ? "Aktualizacja zakonczona. Urzadzenie uruchomi sie ponownie." : "Blad aktualizacji. Sprawdz konsolę USB.");
+      if (ok) { delay(500); ESP.restart(); }
+    },
+    []() {
+      if (!web.authenticate(PANEL_ADMIN_USER, PANEL_ADMIN_PASS)) return;
+      HTTPUpload &up = web.upload();
+      if (up.status == UPLOAD_FILE_START) {
+        updateStarted = Update.begin(UPDATE_SIZE_UNKNOWN);
+        Serial.printf("OTA start: %s\n", up.filename.c_str());
+      } else if (up.status == UPLOAD_FILE_WRITE) {
+        if (updateStarted && Update.write(up.buf, up.currentSize) != up.currentSize) {
+          Serial.println("OTA write failed");
+          updateStarted = false;
+        }
+      } else if (up.status == UPLOAD_FILE_END) {
+        if (updateStarted) updateStarted = Update.end(true);
+        Serial.printf("OTA end: %s\n", updateStarted ? "OK" : "ERROR");
+      } else if (up.status == UPLOAD_FILE_ABORTED) {
+        Update.abort();
+        updateStarted = false;
+      }
+    }
+  );
+  web.onNotFound([]() {
+    if (!requireAuth()) return;
+    web.send(404, "text/plain", "404");
+  });
+  web.begin();
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(800);
+  Serial.println("\nT-HaLow All-in-One — START");
+  Serial.println("UWAGA: Ten kod nie aktualizuje TX-AH. Dzialanie RJ45 zalezy od TX-AH firmware.");
+  Serial.println("UWAGA: karta microSD wylaczona (TFT bez CS wspoldzieli GPIO40/41).");
+  Serial.println("UWAGA: zmien hasla w include/config.h przed uzyciem.");
+
+  // TFT bez CS: nie inicjalizujemy SD wcale
+  tftBus.begin(PIN_TFT_SCLK, -1, PIN_TFT_MOSI, -1);
+  tft.init(240, 240, TFT_SPI_MODE);
+  tft.setRotation(TFT_ROTATION);
+  tft.setSPISpeed(10000000);
+  tft.fillScreen(ST77XX_BLACK);
+  tft.setTextColor(ST77XX_CYAN);
+  tft.setTextSize(2);
+  tft.setCursor(14, 40);
+  tft.print("T-HaLow START");
+
+  analogReadResolution(12);
+  pinMode(PIN_BATTERY_ADC, INPUT);
+  radio.begin(AH_BAUD, SERIAL_8N1, PIN_AH_RX, PIN_AH_TX);
+  delay(150);
+  // NIE ustawiamy trybu/pasma/SSID TX-AH przy starcie.
+
+  cameraReady = initCamera();
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.setAutoReconnect(true);
+  bool apOk = WiFi.softAP(PANEL_AP_SSID, PANEL_AP_PASSWORD);
+  Serial.printf("Panel WiFi: %s (AP %s)\n", apOk ? "OK" : "ERROR", PANEL_AP_SSID);
+  if (apOk) {
+    Serial.print("Otworz http://"); Serial.println(WiFi.softAPIP());
+    setupWeb();
+    wifiPrefs.begin("homewifi", true);
+    String savedSsid = wifiPrefs.getString("ssid", "");
+    String savedPassword = wifiPrefs.getString("password", "");
+    wifiPrefs.end();
+    if (!savedSsid.isEmpty()) startHomeConnection(savedSsid, savedPassword);
+  }
+  pollRadio();
+  drawPanel();
+}
+
+void loop() {
+  web.handleClient();
+  checkHomeConnection();
+  if (millis() - lastStatusPoll >= 6000) {
+    lastStatusPoll = millis();
+    pollRadio();
+  }
+  if (millis() - lastDraw >= 3000) {
+    lastDraw = millis();
+    drawPanel();
+  }
+  delay(3);
+}
