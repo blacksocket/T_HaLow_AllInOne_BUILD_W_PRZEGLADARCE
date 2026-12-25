@@ -1,3 +1,4 @@
+// THALOW_WIFI_FIX_FULL_SOURCE_REV_L — complete file for GitHub upload
 /*
  * T-HaLow All-in-One ESP32-S3 — prototyp integracyjny
  * TX-AH HaLow status/UART + RJ45 bridge (zachowany firmware TX-AH)
@@ -70,4 +71,3 @@ input{font-size:14px}.foot{margin-top:20px;color:#91acbd;font-size:13px}
 <section class="card" style="margin-top:16px"><h2>Zdjecie OV5640</h2><p class="muted">Przycisk pobiera aktualna klatke JPEG. To nie jest strumien przez Ethernet RJ45.</p>
 <button onclick="shot()">Odśwież zdjęcie</button><img id="image" alt="Brak obrazu — sprawdź taśmę kamery i jej zgodność z T-HaLow"></section>
 <section class="card" style="margin-top:16px"><h2>Tryb HaLow</h2>
-<p class="muted">Domyslnie program NIE zmienia ustawien TX-AH. Ten przycisk wysle komende AT dopiero po Twoim wyborze.</p>
