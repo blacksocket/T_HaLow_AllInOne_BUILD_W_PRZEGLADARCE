@@ -1,4 +1,4 @@
-// T-HaLow REV. O — TX-AH SSID, scan, channel, peer diagnostics — 2026-12-31
+// T-HaLow REV. P — TX-AH SSID, scan, channel, peer diagnostics — 2026-12-31
 /*
  * T-HaLow All-in-One ESP32-S3 — prototyp integracyjny
  * TX-AH HaLow status/UART + RJ45 bridge (zachowany firmware TX-AH)
@@ -51,101 +51,64 @@ bool updateStarted = false;
 
 static const char PAGE[] PROGMEM = R"HTML(
 <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>T-HaLow Panel</title><style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-body{margin:0;background:#0b1524;color:#e5f5ff}main{max-width:900px;margin:auto;padding:22px}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #28435c;padding-bottom:15px}
-h1{font-size:23px;margin:0}small,.muted{color:#8eabc0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:20px}
-.card{background:#15283c;border:1px solid #29465e;border-radius:16px;padding:17px}
-.value{font-size:27px;font-weight:650;margin-top:10px;color:#67dcff}a{color:#8ae8ff}
-img{display:block;max-width:100%;border-radius:11px;background:#060c17;margin:12px auto}
-button{border:0;border-radius:10px;background:#23b9df;color:#061722;padding:11px 16px;font-weight:700;cursor:pointer}
-input,select{font-size:14px;padding:8px;margin:4px 0;border-radius:8px;background:#0b1524;color:#e5f5ff;border:1px solid #446075}
-button{margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;background:#081324;border:1px solid #28435c;padding:12px;border-radius:10px;font-size:12px}
-.good{color:#8bf9a9}.warn{color:#ffc479}.foot{margin-top:20px;color:#91acbd;font-size:13px}
+<title>T-HaLow · REV. P</title><style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;--bg:#0b1524;--card:#15283c;--line:#29465e;--muted:#a1b8c9;--accent:#67dcff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e5f5ff}main{max-width:980px;margin:auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 16px}h1{font-size:23px;margin:0}h2{font-size:19px;margin:0 0 14px}h3{font-size:14px;margin:0 0 8px}small,.muted{color:var(--muted)}p{margin:10px 0;line-height:1.45}nav{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px}nav button{background:transparent;color:var(--muted);margin:0;padding:9px 13px}nav button.active{background:#23435b;color:#fff}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;margin-bottom:12px}.grid .card{margin-bottom:0}.value{font-size:24px;font-weight:650;margin-top:8px;color:var(--accent);overflow-wrap:anywhere}.sub{color:var(--muted);font-size:13px;margin-top:5px}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button{border:0;border-radius:8px;background:#23b9df;color:#061722;padding:10px 14px;font-weight:700;cursor:pointer}button.secondary{color:#d8eaf5;background:#29445a}button:disabled{opacity:.5;cursor:wait}input,select{font-size:15px;padding:10px;border-radius:8px;background:#0b1524;color:#e5f5ff;border:1px solid #446075;max-width:100%}input[type=text],input[type=password]{width:min(100%,360px)}.formrow{border-top:1px solid var(--line);padding:15px 0}.formrow:first-of-type{border-top:0}.feedback{min-height:20px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;color:#b8d7e8;margin:7px 0 0}.good{color:#8bf9a9}.warn{color:#ffc479}.bad{color:#ffa3a3}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#081324;border:1px solid var(--line);padding:12px;border-radius:8px;font-size:12px;line-height:1.5}details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}[hidden]{display:none!important}.bars{height:30px;display:flex;align-items:flex-end;gap:5px;margin:9px 0 0}.bars i{display:block;width:12%;max-width:24px;border-radius:3px;background:#355169}.bars i.on{background:#55da9a}.bars i:nth-child(1){height:25%}.bars i:nth-child(2){height:42%}.bars i:nth-child(3){height:60%}.bars i:nth-child(4){height:80%}.bars i:nth-child(5){height:100%}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.spaced{margin-top:12px}img{display:block;max-width:100%;border-radius:10px}label{display:block;margin:10px 0 5px}a{color:var(--accent)}@media(max-width:520px){main{padding:12px}.grid{grid-template-columns:1fr 1fr}.value{font-size:20px}nav button{font-size:12px;padding:8px 9px}}
 </style></head><body><main>
-<header><div><h1>T-HaLow · Control REV. O</h1><small>ESP32-S3 • lokalny panel 2.4 GHz • ID: <b id="board-id">...</b></small></div><span>ST7789 / OV5640</span></header>
-<section class="grid"><div class="card">HaLow TX-AH<div class="value" id="ah">...</div></div>
-<div class="card">RSSI<div class="value" id="rssi">...</div><progress id="rssi-bar" max="100" value="0" style="width:100%"></progress></div>
-<div class="card">SSID TX-AH<div class="value" id="actual-ssid">---</div></div>
-<div class="card">Częstotliwości skonfigurowane<div class="value" id="actual-freq">---</div><small>Szerokość: <b id="actual-bw">---</b></small></div>
-<div class="card">Kamera<div class="value" id="cam">...</div></div>
-<div class="card">Bateria ADC (surowy odczyt)<div class="value" id="bat">...</div></div></section>
-<section class="card" style="margin-top:16px"><h2>Domowe Wi-Fi 2,4 GHz (ESP32-S3)</h2>
-<p class="muted">Osobne od Wi-Fi HaLow TX-AH. Panel THaLow-Panel zostaje aktywny.</p>
-<p>Status: <strong id="home-status">...</strong><br>Adres IP w sieci: <strong id="home-ip">---</strong><br><span id="home-note" class="muted"></span></p>
-<form id="home-form" onsubmit="joinHome(event)"><label>Nazwa sieci (SSID): <input name="ssid" maxlength="32" required autocomplete="off"></label><br><br>
-<label>Hasło: <input name="password" type="password" maxlength="63" autocomplete="off"></label><br><br>
-<button type="submit">Połącz z Wi-Fi 2,4 GHz</button></form>
-<p class="muted">Dane sieci zostaną zapisane na urządzeniu dopiero po uzyskaniu połączenia. Nie wpisuj ich do publicznego GitHuba.</p>
-<button onclick="forgetHome()" type="button">Zapomnij domową sieć</button>
+<header><div><h1>T-HaLow · Control REV. P</h1><small>ESP32-S3 · ID: <b id="board-id">---</b></small></div><small id="live-status" aria-live="polite">Łączenie…</small></header>
+<nav aria-label="Sekcje panelu">
+<button class="active" data-tab="overview" onclick="showTab('overview')">Stan</button>
+<button data-tab="radio" onclick="showTab('radio')">Radio</button>
+<button data-tab="networks-tab" onclick="showTab('networks-tab')">Sieci / parowanie</button>
+<button data-tab="esp" onclick="showTab('esp')">ESP32 / kamera</button>
+<button data-tab="diagnostics" onclick="showTab('diagnostics')">Diagnostyka</button>
+<button data-tab="ota" onclick="showTab('ota')">OTA</button>
+</nav>
+<section id="overview" class="tab">
+<div class="grid">
+<div class="card"><small>Połączenie HaLow</small><div class="value" id="ah">---</div><div class="sub">Tryb: <b id="halow-active">---</b></div></div>
+<div class="card"><small>Siła sygnału RSSI</small><div class="value" id="rssi">---</div><div class="bars" id="rssi-bars" aria-label="Siła sygnału"><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="card"><small>SSID</small><div class="value" id="actual-ssid">---</div><div class="sub" id="ssid-note"></div></div>
+<div class="card"><small>Częstotliwości skonfigurowane</small><div class="value" id="actual-freq">---</div><div class="sub">Szerokość kanału: <b id="actual-bw">---</b></div></div>
+</div>
+<div class="card spaced"><div class="row"><h2>Połączone urządzenia</h2><button class="secondary" onclick="refreshStatusAndMode()">Odśwież stan</button></div><div id="peer-summary" class="muted">Odczyt MAC…</div><small id="link-state"></small></div>
 </section>
-<section class="card" style="margin-top:16px"><h2>Zdjecie OV5640</h2><p class="muted">Przycisk pobiera aktualna klatke JPEG. To nie jest strumien przez Ethernet RJ45.</p>
-<button onclick="shot()">Odśwież zdjęcie</button><img id="image" alt="Brak obrazu — sprawdź taśmę kamery i jej zgodność z T-HaLow"></section>
-<section class="card" style="margin-top:16px"><h2>Tryb HaLow TX-AH</h2>
-<p class="muted">Odczyt pochodzi bezposrednio z modulu radiowego przez UART (AT+MODE?).</p>
-<p>Odpowiedz TX-AH: <strong id="halow-mode">ODCZYTUJE...</strong></p>
-<button onclick="readMode()" type="button">Odczytaj tryb TX-AH</button>
-<p class="muted">Wybierz role; nie myl jej z siecia 2,4 GHz THaLow-Panel.</p>
-<select id="mode"><option value="">Bez zmiany</option><option value="STA">STA</option><option value="AP">AP</option></select>
-<button onclick="setMode()" type="button">Ustaw tryb</button><p class="muted" id="modeinfo"></p></section>
-<section class="card" style="margin-top:16px"><h2>HaLow: połączenie i parowanie</h2>
-<p class="muted">Sterowanie radiem TX-AH 868 MHz. Każda płytka ma osobny panel. Na pierwszej ustaw AP, na drugiej STA.</p>
-<p>Odczytany tryb TX-AH: <strong id="halow-active">---</strong><br>
-Stan łącza: <strong id="link-state">---</strong><br>
-Ostatnia akcja parowania: <strong id="pair-action">---</strong><br>
-Zdarzenie TX-AH: <strong id="pair-event">---</strong></p>
-<button type="button" onclick="pairing('pair_start')">Rozpocznij parowanie</button>
-<button type="button" onclick="pairing('pair_stop')">Zakończ parowanie</button>
-<button type="button" onclick="refreshStatusAndMode()">Sprawdź połączenie</button>
-<p class="muted">Na obu płytkach kliknij „Rozpocznij parowanie”. Po komunikacie PAIR SUCCESS kliknij na obu „Zakończ parowanie”. Dopiero potem sprawdź stan CONNECTED. Samo OK oznacza tylko przyjęcie polecenia.</p>
-<p id="pair-result" class="warn"></p>
-<h3>Aktualne urządzenia połączone</h3><button onclick="readPeers()">Odczytaj MAC i stan klientów</button>
-<pre id="peers">Brak aktualnego odczytu.</pre></section>
-<section class="card" style="margin-top:16px"><h2>Wybór sieci HaLow (STA)</h2>
-<p class="muted">Skanowanie może chwilowo przerwać połączenie. Widoczne mogą być tylko AP z ustawionym SSID. Nie rozpoczyna automatycznego parowania.</p>
-<button onclick="scanNetworks()" id="scan-button">Skanuj sieci HaLow</button>
-<button onclick="readScanList()">Odczytaj wyniki skanowania</button>
-<select id="networks" onchange="chooseNetwork()"><option value="">Wybierz wykryte SSID</option></select>
-<pre id="scan-results">Brak skanowania.</pre>
-<p class="muted">Wybór ustawia proponowane SSID w polu poniżej. Jeśli firmware zwróci nieznany format, przepisz SSID z surowej odpowiedzi. Samo SSID nie blokuje połączenia do konkretnego MAC.</p>
+<section id="radio" class="tab" hidden>
+<div class="card"><div class="row"><h2>Konfiguracja TX-AH</h2><button class="secondary" id="read-all-settings" onclick="readRadioSettings(true)">Odczytaj ustawienia</button></div><p id="settings-status" class="feedback" aria-live="polite"></p>
+<div class="formrow"><h3>Tryb pracy</h3><div class="sub">Odczyt: <b id="halow-mode">---</b></div><div class="actions"><select id="mode"><option value="">Wybierz tryb</option><option value="STA">STA</option><option value="AP">AP</option></select><button onclick="setMode()">Ustaw</button><button class="secondary" onclick="readMode()">Odczytaj</button></div><p class="feedback" id="modeinfo"></p></div>
+<div class="formrow"><h3>Nazwa sieci HaLow (SSID)</h3><p class="sub">Aktualnie w TX-AH: <b id="ssid-current">---</b></p><div class="actions"><input id="hssid" type="text" maxlength="31" placeholder="Nazwa sieci" autocomplete="off"><button onclick="setHalowParam('ssid')">Zapisz SSID</button><button id="read-ssid" class="secondary" onclick="readSingleSetting('ssid',true)">Odczytaj SSID</button></div><p id="ssid-result" class="feedback" aria-live="polite"></p></div>
+<div class="formrow"><h3>Częstotliwość środkowa / lista</h3><p class="sub">Aktualna konfiguracja: <b id="chan-current">---</b></p><div class="actions"><select id="freq-preset" onchange="chooseFrequency()"><option value="">Wybierz częstotliwość</option><option value="866">866 MHz</option><option value="868">868 MHz</option><option value="869">869 MHz</option><option value="900">900 MHz</option><option value="custom">Inna / lista</option></select><input id="hchan" type="text" inputmode="decimal" maxlength="100" placeholder="MHz, np. 866" hidden><button onclick="setHalowParam('chan')">Zapisz częstotliwość</button><button class="secondary" onclick="readSingleSetting('chan',true)">Odczytaj</button></div><p id="chan-result" class="feedback"></p><small>Wybór nie potwierdza obsługi przez sprzęt ani dopuszczenia częstotliwości w danym kraju. Ustawiaj wyłącznie zgodnie z wariantem urządzenia i przepisami.</small></div>
+<div class="formrow"><h3>Szerokość kanału</h3><p class="sub">Odczyt: <b id="bw-current">---</b></p><div class="actions"><select id="hbw"><option value="">Wybierz szerokość</option><option value="1">1 MHz</option><option value="2">2 MHz</option><option value="4">4 MHz</option><option value="8">8 MHz</option></select><button onclick="setHalowParam('bw')">Zapisz szerokość</button><button class="secondary" onclick="readSingleSetting('bw',true)">Odczytaj</button></div><p id="bw-result" class="feedback"></p></div>
+<div class="formrow"><h3>Klucz WPA-PSK HaLow</h3><div class="actions"><input id="hkey" type="password" maxlength="64" placeholder="64 znaki HEX" autocomplete="new-password"><button onclick="applyKey()">Zapisz klucz</button></div><p id="halow-param-result" class="feedback"></p><small>TX-AH 1.x: obie strony muszą mieć zgodny klucz, SSID i parametry radiowe.</small></div>
+</div></section>
+<section id="networks-tab" class="tab" hidden>
+<div class="card"><h2>Wykryj sieci HaLow (STA)</h2><div class="actions"><button id="scan-button" onclick="scanNetworks()">Skanuj</button><button class="secondary" onclick="readScanList()">Pobierz wyniki</button></div><p class="muted">Skanowanie może chwilowo przerwać most.</p><div class="actions"><select id="networks" onchange="chooseNetwork()"><option value="">Wybierz AP</option></select><button class="secondary" onclick="verifySelectedAP()">Sprawdź połączenie z AP</button><button class="secondary" onclick="showTab('radio')">Ustaw SSID</button></div><p id="selected-ap" class="feedback"></p><details><summary>Surowy wynik skanowania</summary><pre id="scan-results">Brak skanowania.</pre></details><small>Wybranie AP nie wymusza połączenia po MAC; znane SSID zostanie skopiowane do konfiguracji.</small></div>
+<div class="card"><h2>Szybkie parowanie</h2><p>Ostatnia akcja: <b id="pair-action">---</b> · <b id="pair-event">---</b></p><div class="actions"><button onclick="pairing('pair_start')">Rozpocznij parowanie</button><button class="secondary" onclick="pairing('pair_stop')">Zakończ parowanie</button></div><p id="pair-result" class="feedback"></p><small>Włącz na obu płytkach. Po PAIR SUCCESS zakończ na obu i sprawdź stan.</small></div>
 </section>
-<section class="card" style="margin-top:16px"><h2>Parametry radia TX-AH</h2>
-<p class="muted">Rzeczywiste odpowiedzi modułu. Hasło HaLow nie jest odczytywane ani wyświetlane.</p>
-<button type="button" onclick="readDiagnostics()">Odczytaj wszystkie parametry</button>
-<pre id="diag">Kliknij przycisk, aby odczytać MODE, CONN_STATE, RSSI, WNBCFG, SSID, BSS_BW, CHAN_LIST, KEYMGMT, VERSION i MAC.</pre>
-<h3>Ustaw nazwę sieci HaLow (SSID)</h3>
-<input id="hssid" maxlength="31" placeholder="Nazwa HaLow, maks. 31 znaków" autocomplete="off">
-<button type="button" onclick="setHalowParam('ssid')">Zapisz SSID</button>
-<button type="button" onclick="readRadioSettings()">Odczytaj ustawienia</button>
-<h3>Klucz WPA-PSK HaLow</h3>
-<input id="hkey" type="password" maxlength="64" placeholder="64 znaki HEX" autocomplete="new-password">
-<button type="button" onclick="applyKey()">Zapisz klucz WPA-PSK</button>
-<p class="muted">TX-AH 1.x wymaga 64 znaków szesnastkowych. Ustaw ten sam klucz na AP i STA. Zmiana może zerwać aktualne połączenie; nie jest to hasło Wi-Fi ESP32.</p>
-<h3>Częstotliwość środkowa / lista kanałów</h3>
-<input id="hchan" inputmode="decimal" placeholder="np. 866 lub 866,867" maxlength="100">
-<button type="button" onclick="setHalowParam('chan')">Zapisz listę częstotliwości</button>
-<p class="muted">Podaj MHz (ułamki z kropką, przecinek rozdziela pozycje). Tylko częstotliwości zgodne z wersją modułu i lokalnymi przepisami. Nie zmieniaj działającego połączenia bez potrzeby.</p>
-<h3>Szerokość kanału BSS_BW</h3>
-<select id="hbw"><option value="1">1 MHz</option><option value="2">2 MHz</option><option value="4">4 MHz</option><option value="8">8 MHz</option></select>
-<button type="button" onclick="setHalowParam('bw')">Ustaw na module</button>
-<p class="muted">BSS_BW i CHAN_LIST muszą być zgodne po obu stronach. Nie zmieniaj częstotliwości bez sprawdzenia wariantu radiowego i lokalnych wymagań prawnych. Odczyt CHAN_LIST pokazuje konfigurację, nie pomiar aktywnego kanału podczas automatycznego wyboru.</p>
-<p id="halow-param-result" class="warn"></p>
+<section id="esp" class="tab" hidden>
+<div class="card"><h2>Wi-Fi ESP32-S3 (2,4 GHz)</h2><p>Status: <b id="home-status">---</b> · IP: <b id="home-ip">---</b></p><p id="home-note" class="feedback"></p><form id="home-form" onsubmit="joinHome(event)"><label>SSID</label><input name="ssid" type="text" maxlength="32" required autocomplete="off"><label>Hasło</label><input name="password" type="password" maxlength="63" autocomplete="off"><div class="actions spaced"><button type="submit">Połącz</button><button class="secondary" type="button" onclick="forgetHome()">Zapomnij sieć</button></div></form></div>
+<div class="card"><h2>Kamera OV5640</h2><p>Status: <b id="cam">---</b></p><button onclick="shot()">Odśwież zdjęcie</button><img id="image" alt="Brak zdjęcia"></div>
 </section>
-<section class="card" style="margin-top:16px"><h2>Aktualizacja przez WWW (OTA)</h2>
-<p>Po wykonaniu kopii fabrycznego firmware ESP32-S3 możesz wgrać <b>skompilowany plik firmware.bin</b> bez USB.</p>
-<form action="/update" method="POST" enctype="multipart/form-data"><input type="file" name="firmware" accept=".bin" required> <button type="submit">Aktualizuj ESP32-S3</button></form></section>
-<p class="foot">Port Ethernet RJ45 i siec Wi-Fi HaLow sa obsługiwane przez oddzielny firmware TX-AH (bridge). Ten panel dziala przez Wi-Fi 2,4 GHz ESP32-S3 pod http://192.168.4.1. microSD jest wylaczone z powodu TFT bez CS.</p>
+<section id="diagnostics" class="tab" hidden>
+<div class="card"><h2>Diagnostyka TX-AH i ESP32</h2><p>Surowy odczyt baterii: <b id="bat">---</b> <small>(nie jest procentem ani napięciem)</small></p><div class="actions"><button onclick="readDiagnostics()">Odczytaj wszystkie parametry</button><button class="secondary" onclick="readPeers()">Odczytaj MAC i stan klientów</button></div><pre id="peers">Brak odczytu.</pre><pre id="diag">Brak odczytu.</pre></div>
+</section>
+<section id="ota" class="tab" hidden><div class="card"><h2>Aktualizacja ESP32 przez WWW</h2><p>Wybierz plik aplikacji OTA z udanej kompilacji. Nie aktualizuje firmware radiowego TX-AH.</p><form action="/update" method="POST" enctype="multipart/form-data"><input type="file" name="firmware" accept=".bin" required><button type="submit">Aktualizuj ESP32-S3</button></form></div></section>
 <script>
-async function status(){try{const r=await fetch('/api/status',{cache:'no-store'}); const x=await r.json();
-const put=(id,t)=>document.getElementById(id).textContent=t;
-put('board-id',x.board_id||'---');
-put('ah',!x.radio?'Brak odpowiedzi':x.connected?'POLACZONY':'Rozlaczony');
+function showTab(id){for(const x of document.querySelectorAll('.tab'))x.hidden=x.id!==id;for(const x of document.querySelectorAll('nav button'))x.classList.toggle('active',x.dataset.tab===id);}
+function put(id,text){document.getElementById(id).textContent=text;}
+function feedback(id,text,kind=''){const e=document.getElementById(id);e.textContent=text;e.className='feedback '+kind;}
+async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const x=await r.json();
+put('board-id',x.board_id||'---');put('live-status','Online · '+new Date().toLocaleTimeString('pl-PL'));
+put('ah',!x.radio?'Brak odpowiedzi':x.connected?'POŁĄCZONY':'Rozłączony');
+document.getElementById('ah').style.color=x.connected?'#55da9a':'#ffc479';
 put('halow-active',x.halow_mode||'---');put('link-state',x.connected?'CONNECTED':'DISCONNECTED / NIEPOTWIERDZONE');put('pair-action',x.pair_action||'---');put('pair-event',x.pair_event||'---');
-put('rssi',x.rssi||'---');
-const m=(x.rssi||'').match(/-?\d+/);let bar=document.getElementById('rssi-bar');bar.value=x.connected&&m?Math.max(0,Math.min(100,(Number(m[0])+100)*2)):0; put('cam',x.camera?'GOTOWA':'BRAK'); put('bat',x.battery_adc+' ADC');
+const m=(x.rssi||'').match(/-?\d+/);const d=x.connected&&m?Number(m[0]):null;
+put('rssi',d===null?'---':d+' dBm');
+const bars=d===null?0:d>=-50?5:d>=-65?4:d>=-75?3:d>=-85?2:1;
+document.querySelectorAll('#rssi-bars i').forEach((e,i)=>e.classList.toggle('on',i<bars));
+put('cam',x.camera?'GOTOWA':'BRAK');put('bat',x.battery_adc+' ADC');
 put('home-status',x.wifi_connected?('POŁĄCZONY: '+x.wifi_ssid):(x.wifi_connecting?'ŁĄCZENIE...':'BRAK POŁĄCZENIA'));
-put('home-ip',x.wifi_connected?x.wifi_ip:'---'); put('home-note',x.wifi_note||'');}catch(e){}}
+put('home-ip',x.wifi_connected?x.wifi_ip:'---');put('home-note',x.wifi_note||'');
+}catch(e){put('live-status','Brak odpowiedzi panelu');}}
 async function radioQuery(id){
   const r=await fetch('/api/halow/query?item='+encodeURIComponent(id),{cache:'no-store'});
   const text=await r.text();
@@ -153,39 +116,112 @@ async function radioQuery(id){
   return text.trim()||'(pusta odpowiedź)';
 }
 function radioField(raw,field){
- const m=raw.match(new RegExp('^\\+'+field+'[ \\t]*:[ \\t]*([^\\r\\n]*)','im'));return m?m[1].trim():null;
+ const m=raw.match(new RegExp('(?:^|\\n)(?:\\s*\\[\\d+\\])?[ \\t]*\\+[ \\t]*'+field+'[ \\t]*:[ \\t]*([^\\r\\n]*)','im'));return m?m[1].trim():null;
+}
+const currentFields={ssid:'ssid-current',bw:'bw-current',chan:'chan-current'};
+const topFields={ssid:'actual-ssid',bw:'actual-bw',chan:'actual-freq'};
+const controlFields={ssid:'hssid',bw:'hbw',chan:'hchan'};
+function syncFrequency(v){
+ const preset=document.getElementById('freq-preset'),input=document.getElementById('hchan');
+ input.value=v;const known=['866','868','869','900'].includes(v);preset.value=known?v:v?'custom':'';input.hidden=known||!v;
+}
+function chooseFrequency(){
+ const preset=document.getElementById('freq-preset'),input=document.getElementById('hchan');
+ input.hidden=preset.value!=='custom';if(preset.value!=='custom')input.value=preset.value;
+ input.dataset.dirty='1';
 }
 function updateRadioField(id,raw){
- if(id==='ssid'){const v=radioField(raw,'SSID');if(v===null)throw Error('Brak pola SSID');if(v!==null){document.getElementById('actual-ssid').textContent=v||'(puste / parowanie MAC)';const input=document.getElementById('hssid');if(document.activeElement!==input&&!input.dataset.dirty)input.value=v;}}
- if(id==='bw'){const v=radioField(raw,'BSS_BW');if(v===null)throw Error('Brak pola BSS_BW');if(v!==null){document.getElementById('actual-bw').textContent=v;const n=v.match(/^([1248])/);if(n)document.getElementById('hbw').value=n[1];}}
- if(id==='chan'){const v=radioField(raw,'CHAN_LIST');if(v===null)throw Error('Brak pola CHAN_LIST');if(v!==null){const list=v.split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(x=>String(Number(x)/10));document.getElementById('actual-freq').textContent=list.length?list.join(', ')+' MHz':v||'Brak listy';const input=document.getElementById('hchan');if(!input.dataset.dirty&&document.activeElement!==input)input.value=list.join(',');}}
+ if(!currentFields[id])return null;
+ const field={ssid:'SSID',bw:'BSS_BW',chan:'CHAN_LIST'}[id],v=radioField(raw,field);
+ if(v===null)throw Error('Brak pola '+field+' w odpowiedzi TX-AH');
+ let shown=v||'Brak ustawienia',inputValue=v;
+ if(id==='ssid'){shown=v||'Brak SSID';put('ssid-note',v?'':'Moduł zwraca pustą nazwę');}
+ if(id==='chan'){inputValue=v.split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(x=>String(Number(x)/10)).join(',');shown=inputValue?inputValue+' MHz':v||'Brak listy';}
+ if(id==='bw'){const n=v.match(/^([1248])/);inputValue=n?n[1]:'';}
+ put(currentFields[id],shown);put(topFields[id],shown);
+ const input=document.getElementById(controlFields[id]);
+ if(!input.dataset.dirty&&document.activeElement!==input){if(id==='chan')syncFrequency(inputValue);else input.value=inputValue;}
+ return {raw:v,shown,inputValue};
 }
-async function readRadioSettings(){
- for(const id of ['ssid','bw','chan']){try{updateRadioField(id,await radioQuery(id));}catch(e){const target={ssid:'actual-ssid',bw:'actual-bw',chan:'actual-freq'}[id];document.getElementById(target).textContent='BŁĄD ODCZYTU';}}
+async function readSingleSetting(id,manual=false){
+ feedback(id+'-result','Odczytywanie TX-AH…');
+ try{const raw=await radioQuery(id);const result=updateRadioField(id,raw);
+ const input=document.getElementById(controlFields[id]);
+ if(manual&&input.dataset.dirty){if(confirm('Wczytać odczytaną wartość i zastąpić niezapisane pole?')){delete input.dataset.dirty;if(id==='chan')syncFrequency(result.inputValue);else input.value=result.inputValue;}}
+ feedback(id+'-result','Odczyt OK: '+result.shown+(input.dataset.dirty?' · pole zawiera niezapisane zmiany.':''),'good');return result;
+ }catch(e){put(currentFields[id],'Błąd odczytu');put(topFields[id],'Błąd odczytu');feedback(id+'-result','BŁĄD: '+e.message,'bad');return null;}
+}
+let settingsBusy=false;
+async function readRadioSettings(manual=false){
+ if(settingsBusy){feedback('settings-status','Odczyt jest już w toku.');return;}
+ settingsBusy=true;const b=document.getElementById('read-all-settings');b.disabled=true;feedback('settings-status','Pobieranie SSID, szerokości i częstotliwości…');
+ try{let ok=0;for(const id of ['ssid','bw','chan'])if(await readSingleSetting(id,manual))ok++;feedback('settings-status','Zakończono odczyt: '+ok+'/3 parametrów.',ok===3?'good':'warn');}
+ finally{settingsBusy=false;b.disabled=false;}
 }
 async function readPeers(){
  const el=document.getElementById('peers');
- try{const raw=await radioQuery('cfg');const lines=raw.split(/\r?\n/);const peers=lines.filter(x=>/STA\d+\s*:/i.test(x));el.textContent=peers.length?peers.join('\n'):'Brak wpisów STA w odpowiedzi.\n'+raw;}
- catch(e){el.textContent='BŁĄD: '+e.message;}
+ try{const raw=await radioQuery('cfg');const lines=raw.split(/\r?\n/);const peers=lines.filter(x=>/STA\d+\s*:/i.test(x));el.textContent=peers.length?peers.join('\n'):'Brak wpisów STA w odpowiedzi.\n'+raw;const list=peers.map(x=>{const m=x.match(/(?:[a-f0-9]{2}:){5}[a-f0-9]{2}/i);return m?m[0]+(/connect\s*:\s*1\b/i.test(x)?' · połączony':' · niepołączony'):x.trim();});put('peer-summary',list.join(' | ')||'Brak wpisów STA');}
+ catch(e){el.textContent='BŁĄD: '+e.message;put('peer-summary','Błąd odczytu klientów');}
 }
-function parseScanSSIDs(raw){
- const names=new Set();
- // Nie zgadujemy kolumn bez udokumentowanego formatu odpowiedzi.
- for(const line of raw.split(/\r?\n/)){
-   const m=line.match(/(?:^|[\s,])ssid\s*[:=]\s*(?:"([^"]+)"|([^,;\s]+))/i);
-   if(m){const name=(m[1]||m[2]||'').trim();if(/^[!-~]{1,31}$/.test(name)&&!/[,";\\]/.test(name))names.add(name);}
+let scanNetworksFound=[];
+function parseScanAPs(raw){
+ const marker=/BSS\s*List\s*:/i.exec(raw);
+ if(!marker)return [];
+ // Moduł może dołączyć asynchroniczne statystyki. Nie traktujemy ich jako sieci.
+ const block=raw.slice(marker.index+marker[0].length).split(/\bLMAC\s+STATUS\s*:/i)[0];
+ const rows=block.split(/\[\d+\](?=\s*,|\s*ssid\s*[:=])/i);
+ const found=new Map();
+ for(const row of rows){
+   const b=row.match(/\bbssid\s*[:=]\s*((?:[a-f0-9]{2}:){5}[a-f0-9]{2})\b/i);
+   if(!b)continue;
+   const mac=b[1].toLowerCase();
+   const name=row.match(/(?:^|[\s,])ssid\s*[:=][ \t]*(?:"([^"]*)"|([^,;\r\n]*))/i);
+   const ssid=name?(name[1]??name[2]??'').trim():'';
+   const f=row.match(/\bfreq\s*[:=]\s*(\d+(?:\.\d+)?)/i);
+   const sig=row.match(/\bsignal\s*[:=]\s*(-?\d+)/i);
+   const bw=row.match(/\bbw\s*[:=]\s*(\d+)/i);
+   const num=f?Number(f[1]):null;
+   const freq=num===null?null:num>=1000?num/10:num;
+   found.set(mac,{mac,ssid,freq,rssi:sig?Number(sig[1]):null,bw:bw?Number(bw[1]):null});
  }
- return [...names];
+ return [...found.values()];
+}
+function describeAP(ap){
+ return (ap.ssid||'(bez SSID)')+' · '+ap.mac+(ap.freq!==null?' · '+ap.freq+' MHz':'')+(ap.rssi!==null?' · '+ap.rssi+' dBm':'');
 }
 async function readScanList(){
- const el=document.getElementById('scan-results');const select=document.getElementById('networks');
- try{const raw=await radioQuery('scanlist');el.textContent=raw;select.replaceChildren(new Option('Wybierz wykryte SSID',''));for(const n of parseScanSSIDs(raw))select.add(new Option(n,n));if(select.options.length===1)el.textContent+='\nNie rozpoznano etykiet SSID. Sprawdź surowy wynik; możesz wpisać SSID ręcznie.';}
- catch(e){el.textContent='BŁĄD: '+e.message;}
+ const el=document.getElementById('scan-results'),select=document.getElementById('networks');
+ const detail=document.getElementById('selected-ap');
+ scanNetworksFound=[];select.replaceChildren(new Option('Wybierz wykryty AP',''));detail.textContent='';
+ try{const raw=await radioQuery('scanlist');el.textContent=raw;scanNetworksFound=parseScanAPs(raw);
+ for(const ap of scanNetworksFound)select.add(new Option(describeAP(ap),ap.mac));
+ if(!scanNetworksFound.length){el.textContent+='\nBrak rozpoznanych wpisów BSSID w BSS List.';feedback('selected-ap','Brak rozpoznanych AP. Zobacz surowy wynik.','warn');}
+ else if(scanNetworksFound.length===1){select.value=scanNetworksFound[0].mac;chooseNetwork();}else feedback('selected-ap','Wykryto '+scanNetworksFound.length+' AP. Wybierz z listy.','good');
+ }catch(e){el.textContent='BŁĄD: '+e.message;}
 }
-function chooseNetwork(){const v=document.getElementById('networks').value;if(v){const f=document.getElementById('hssid');f.value=v;f.dataset.dirty='1';}}
+function chooseNetwork(){
+ const ap=scanNetworksFound.find(x=>x.mac===document.getElementById('networks').value);
+ const detail=document.getElementById('selected-ap');
+ if(!ap){detail.textContent='';return;}
+ detail.textContent=describeAP(ap)+(ap.bw>0?' · BW raportowane: '+ap.bw:'')+(ap.ssid?' · SSID skopiowane do pola ustawień. Zapisz tylko jeśli chcesz zmienić sieć.':' · AP nie zwrócił nazwy; nie ustawiamy MAC jako SSID.');
+ if(ap.ssid){const f=document.getElementById('hssid');f.value=ap.ssid;f.dataset.dirty='1';}
+}
+function verifyPeer(raw,mac){
+ const rows=raw.split(/\r?\n/);
+ return rows.some(row=>{const m=row.match(/\bSTA\d+\s*:\s*\[\s*((?:[a-f0-9]{2}:){5}[a-f0-9]{2})\s*,([^\]]*)\]/i);return m&&m[1].toLowerCase()===mac&&/\bconnect\s*:\s*1\b/i.test(m[2]);});
+}
+async function verifySelectedAP(){
+ const ap=scanNetworksFound.find(x=>x.mac===document.getElementById('networks').value);
+ const el=document.getElementById('selected-ap');
+ if(!ap){el.textContent='Najpierw wybierz AP.';return;}
+ try{const conn=await radioQuery('conn');const cfg=await radioQuery('cfg');
+ const connected=/(?:^|\r?\n)\s*\+CONNECTED\s*(?:\r?\n|$)/i.test(conn);
+ el.textContent=describeAP(ap)+' — '+(connected&&verifyPeer(cfg,ap.mac)?'POTWIERDZONE POŁĄCZENIE Z TYM AP':'Brak potwierdzenia połączenia z tym AP. Nie zmieniono konfiguracji.');
+ }catch(e){el.textContent='BŁĄD: '+e.message;}
+}
 async function scanNetworks(){
  if(!confirm('Skanować sieci HaLow? Może chwilowo przerwać działający most.'))return;
- const b=document.getElementById('scan-button');const el=document.getElementById('scan-results');b.disabled=true;el.textContent='Skanowanie TX-AH...';
+ const b=document.getElementById('scan-button');const el=document.getElementById('scan-results');b.disabled=true;el.textContent='Skanowanie TX-AH...';feedback('selected-ap','Skanowanie TX-AH…');
  try{await runHalow('scan');await new Promise(r=>setTimeout(r,4500));await readScanList();}
  catch(e){el.textContent='BŁĄD: '+e.message;}finally{b.disabled=false;}
 }
@@ -219,12 +255,15 @@ async function pairing(op){
  await refreshStatusAndMode();
 }
 async function setHalowParam(type){
- const input=document.getElementById({ssid:'hssid',bw:'hbw',chan:'hchan'}[type]);
- const val=input.value.trim();
- if(!confirm('Zmienić '+type+' TX-AH na '+val+'? Może to rozłączyć radio.'))return;
- const el=document.getElementById('halow-param-result');
- try{el.textContent=await runHalow(type,val);delete input.dataset.dirty;await readRadioSettings();}
- catch(e){el.textContent='BŁĄD: '+e.message;}
+ const input=document.getElementById(controlFields[type]),val=input.value.trim(),out=type+'-result';
+ if(!val){feedback(out,'Wybierz lub wpisz wartość.','warn');return;}
+ if(!confirm('Zmienić ustawienie TX-AH na '+val+'? Może to rozłączyć radio.'))return;
+ feedback(out,'Wysyłam zmianę do TX-AH…');
+ try{await runHalow(type,val);const raw=await radioQuery(type);const actual=updateRadioField(type,raw);
+ const same=type==='chan'?actual.inputValue===val.split(',').map(x=>String(Number(x.trim()))).join(','):actual.inputValue===val;
+ if(same){delete input.dataset.dirty;if(type==='chan')syncFrequency(actual.inputValue);else input.value=actual.inputValue;feedback(out,'ZAPIS POTWIERDZONY ODCZYTEM: '+actual.shown,'good');}
+ else feedback(out,'NIE POTWIERDZONO wartości '+val+'. Odczyt: '+actual.shown,'warn');
+ }catch(e){feedback(out,'BŁĄD: '+e.message,'bad');}
 }
 async function refreshStatusAndMode(){await status();await readMode();await readRadioSettings();await readPeers();}
 function shot(){document.getElementById('image').src='/capture.jpg?t='+Date.now()}
@@ -233,7 +272,7 @@ async function readMode(){
  try{
   const r=await fetch('/api/halow/mode',{cache:'no-store'});
   const t=(await r.text()).trim();
-  el.textContent=r.ok?(t||'Pusta odpowiedz'):'BLAD: '+t;
+  el.textContent=r.ok?(radioField(t,'MODE')||'Nie rozpoznano trybu'):'BŁĄD: '+t;
  }catch(e){el.textContent='Blad komunikacji z panelem';}
 }
 async function setMode(){const v=document.getElementById('mode').value;if(!v)return;
@@ -252,8 +291,8 @@ const msg=await r.text();document.getElementById('home-note').textContent=msg;f.
 async function forgetHome(){if(!confirm('Usunąć zapisane dane domowej sieci Wi-Fi?'))return;
 const r=await fetch('/api/wifi/forget',{method:'POST'});
 document.getElementById('home-note').textContent=await r.text();status();}
-for(const id of ['hssid','hchan'])document.getElementById(id).addEventListener('input',e=>e.target.dataset.dirty='1');
-status();readMode();readRadioSettings();readPeers();setInterval(status,4500);
+for(const id of ['hssid','hchan','hbw'])document.getElementById(id).addEventListener('input',e=>e.target.dataset.dirty='1');
+(async()=>{await status();await readMode();await readRadioSettings();await readPeers();})();setInterval(status,4500);
 </script></main></body></html>
 )HTML";
 
