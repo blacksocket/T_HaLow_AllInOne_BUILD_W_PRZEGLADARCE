@@ -1,4 +1,4 @@
-// T-HaLow REV. P.2 — TX-AH SSID, scan, channel, peer diagnostics — 2026-12-31
+// T-HaLow REV. P.3 — TX-AH SSID, scan, channel, peer diagnostics — 2026-12-31
 /*
  * T-HaLow All-in-One ESP32-S3 — prototyp integracyjny
  * TX-AH HaLow status/UART + RJ45 bridge (zachowany firmware TX-AH)
@@ -34,6 +34,9 @@ const unsigned long WIFI_CONNECT_TIMEOUT = 25000;
 bool cameraReady = false;
 bool radioResponding = false;
 bool radioConnected = false;
+long trafficTxBps=-1,trafficRxBps=-1;
+unsigned long trafficTxMillis=0,trafficRxMillis=0;
+const unsigned long TRAFFIC_MAX_AGE=20000;
 int batteryAdc = -1;
 uint32_t batteryAdcMv=0;
 float batteryScale=0.0f;
@@ -54,10 +57,10 @@ bool updateStarted = false;
 
 static const char PAGE[] PROGMEM = R"HTML(
 <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>T-HaLow · REV. P.2</title><style>
+<title>T-HaLow · REV. P.3</title><style>
 :root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;--bg:#0b1524;--card:#15283c;--line:#29465e;--muted:#a1b8c9;--accent:#67dcff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e5f5ff}main{max-width:980px;margin:auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0 16px}h1{font-size:23px;margin:0}h2{font-size:19px;margin:0 0 14px}h3{font-size:14px;margin:0 0 8px}small,.muted{color:var(--muted)}p{margin:10px 0;line-height:1.45}nav{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px}nav button{background:transparent;color:var(--muted);margin:0;padding:9px 13px}nav button.active{background:#23435b;color:#fff}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;margin-bottom:12px}.grid .card{margin-bottom:0}.value{font-size:24px;font-weight:650;margin-top:8px;color:var(--accent);overflow-wrap:anywhere}.sub{color:var(--muted);font-size:13px;margin-top:5px}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button{border:0;border-radius:8px;background:#23b9df;color:#061722;padding:10px 14px;font-weight:700;cursor:pointer}button.secondary{color:#d8eaf5;background:#29445a}button:disabled{opacity:.5;cursor:wait}input,select{font-size:15px;padding:10px;border-radius:8px;background:#0b1524;color:#e5f5ff;border:1px solid #446075;max-width:100%}input[type=text],input[type=password]{width:min(100%,360px)}.formrow{border-top:1px solid var(--line);padding:15px 0}.formrow:first-of-type{border-top:0}.feedback{min-height:20px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;color:#b8d7e8;margin:7px 0 0}.good{color:#8bf9a9}.warn{color:#ffc479}.bad{color:#ffa3a3}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#081324;border:1px solid var(--line);padding:12px;border-radius:8px;font-size:12px;line-height:1.5}details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}[hidden]{display:none!important}.bars{height:30px;display:flex;align-items:flex-end;gap:5px;margin:9px 0 0}.bars i{display:block;width:12%;max-width:24px;border-radius:3px;background:#355169}.bars i.on{background:#55da9a}.bars i:nth-child(1){height:25%}.bars i:nth-child(2){height:42%}.bars i:nth-child(3){height:60%}.bars i:nth-child(4){height:80%}.bars i:nth-child(5){height:100%}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.spaced{margin-top:12px}img{display:block;max-width:100%;border-radius:10px}label{display:block;margin:10px 0 5px}a{color:var(--accent)}@media(max-width:520px){main{padding:12px}.grid{grid-template-columns:1fr 1fr}.value{font-size:20px}nav button{font-size:12px;padding:8px 9px}}
 </style></head><body><main>
-<header><div><h1>T-HaLow · Control REV. P.2</h1><small>ESP32-S3 · ID: <b id="board-id">---</b></small></div><small id="live-status" aria-live="polite">Łączenie…</small></header>
+<header><div><h1>T-HaLow · Control REV. P.3</h1><small>ESP32-S3 · ID: <b id="board-id">---</b></small></div><small id="live-status" aria-live="polite">Łączenie…</small></header>
 <nav aria-label="Sekcje panelu">
 <button class="active" data-tab="overview" onclick="showTab('overview')">Stan</button>
 <button data-tab="radio" onclick="showTab('radio')">Radio</button>
@@ -73,6 +76,7 @@ static const char PAGE[] PROGMEM = R"HTML(
 <div class="card"><small>SSID</small><div class="value" id="actual-ssid">---</div><div class="sub" id="ssid-note"></div></div>
 <div class="card"><small>Częstotliwości skonfigurowane</small><div class="value" id="actual-freq">---</div><div class="sub">Szerokość kanału: <b id="actual-bw">---</b></div></div>
 </div>
+<div class="card spaced"><div class="row"><h2>Bieżący ruch HaLow</h2><small id="traffic-status">Oczekiwanie na raport radia</small></div><div class="grid"><div><small>TX · wysyłanie</small><div class="value" id="traffic-tx">---</div></div><div><small>RX · odbieranie</small><div class="value" id="traffic-rx">---</div></div></div><p class="sub">Odczyt przepływności z raportów TX-AH, nie maksymalna przepustowość mostu.</p></div>
 <div class="card spaced"><div class="row"><div><small>Akumulator 18650</small><div class="value" id="battery-level">---</div><div class="sub" id="battery-voltage">Wymaga kalibracji</div></div><div style="width:min(230px,100%)"><progress id="battery-bar" max="100" value="0" style="width:100%;height:18px;accent-color:#55da9a" hidden></progress><button class="secondary" onclick="showTab('diagnostics')">Kalibracja baterii</button></div></div></div>
 <div class="card spaced"><div class="row"><h2>Połączone urządzenia</h2><button class="secondary" onclick="refreshStatusAndMode()">Odśwież stan</button></div><div id="peer-summary" class="muted">Odczyt MAC…</div><small id="link-state"></small></div>
 </section>
@@ -111,6 +115,9 @@ const m=(x.rssi||'').match(/-?\d+/);const d=x.connected&&m?Number(m[0]):null;
 put('rssi',d===null?'---':d+' dBm');
 const bars=d===null?0:d>=-50?5:d>=-65?4:d>=-75?3:d>=-85?2:1;
 document.querySelectorAll('#rssi-bars i').forEach((e,i)=>e.classList.toggle('on',i<bars));
+const showRate=v=>typeof v==='number'?(v/1000000).toFixed(3)+' Mbit/s':'---';
+put('traffic-tx',showRate(x.traffic_tx_bps));put('traffic-rx',showRate(x.traffic_rx_bps));
+put('traffic-status',x.traffic_tx_bps!==null||x.traffic_rx_bps!==null?'Aktualny raport TX-AH':x.connected?'Brak świeżego raportu TX-AH':'Łącze niepotwierdzone');
 put('cam',x.camera?'GOTOWA':'BRAK');put('bat',x.battery_adc+' ADC');
 put('battery-pin-mv',x.battery_adc_mv===null?'---':x.battery_adc_mv+' mV');
 const bp=x.battery_percent,bv=x.battery_mv,bar=document.getElementById('battery-bar');
@@ -419,11 +426,54 @@ bool radioError(const String &src) {
   }
   return false;
 }
+// Only aggregate TX/RX reports are accepted, not per-peer tx0/rx0 or estimated PHY rate.
+bool parseTrafficLine(const String &raw, bool &isTx, long &bps) {
+  String line=radioProtocolLine(stripRadioANSI(raw));line.toLowerCase();
+  if(line.startsWith("tx :")||line.startsWith("tx:"))isTx=true;
+  else if(line.startsWith("rx :")||line.startsWith("rx:"))isTx=false;
+  else return false;
+  int data=line.indexOf("data=");if(data<0)return false;
+  int open=line.indexOf('(',data+5);if(open<0)return false;
+  int close=line.indexOf(')',open+1);if(close<0)return false;
+  String rate=line.substring(open+1,close);rate.trim();
+  float mult=0.0f;int suffix=0;
+  if(rate.endsWith("mbps")){mult=1000000.0f;suffix=4;}
+  else if(rate.endsWith("kbps")){mult=1000.0f;suffix=4;}
+  else if(rate.endsWith("bps")){mult=1.0f;suffix=3;}
+  else return false;
+  String num=rate.substring(0,rate.length()-suffix);num.trim();
+  bool dot=false,digit=false;
+  for(size_t i=0;i<num.length();i++){char c=num[i];if(c=='.'&&!dot){dot=true;continue;}if(c<'0'||c>'9')return false;digit=true;}
+  if(!digit)return false;
+  float converted=num.toFloat()*mult;
+  if(!(converted>=0.0f&&converted<=1000000000.0f))return false;
+  bps=(long)(converted+0.5f);return true;
+}
+void observeRadioByte(char c) {
+  static String line;static bool overflow=false;
+  if(c=='\r'||c=='\n'){
+    if(!overflow&&line.length()){
+      bool tx=false;long rate=-1;
+      if(parseTrafficLine(line,tx,rate)){
+        if(tx){trafficTxBps=rate;trafficTxMillis=millis();}
+        else{trafficRxBps=rate;trafficRxMillis=millis();}
+      }
+      if(line.indexOf("PAIR SUCCESS")>=0)halowPairEvent="PAIR SUCCESS";
+      if(line.indexOf("PAIR FAIL")>=0)halowPairEvent="PAIR FAIL";
+    }
+    line="";overflow=false;
+  }else if(!overflow){
+    if(line.length()<1024)line+=c;else overflow=true;
+  }
+}
+long liveTraffic(long rate,unsigned long observed) {
+  return radioConnected&&rate>=0&&millis()-observed<=TRAFFIC_MAX_AGE?rate:-1;
+}
 String queryRadio(const String &command, unsigned long timeoutMs = 900) {
   // Odpowiedzi TX-AH moga byc rozne dla roznych wersji firmware.
   String pendingText;
   while (radio.available() && pendingText.length() < 256) {
-    pendingText += char(radio.read());
+    int v=radio.read();if(v>=0){observeRadioByte(char(v));pendingText+=char(v);}
   }
   if (pendingText.indexOf("PAIR SUCCESS") >= 0) halowPairEvent = "PAIR SUCCESS";
   if (pendingText.indexOf("PAIR FAIL") >= 0) halowPairEvent = "PAIR FAIL";
@@ -436,7 +486,7 @@ String queryRadio(const String &command, unsigned long timeoutMs = 900) {
   while ((millis() - start) < timeoutMs) {
     while (radio.available()) {
       int v = radio.read();
-      if(v>=0){lastRx=millis();if(result.length()<8192)result+=char(v);}
+      if(v>=0){observeRadioByte(char(v));lastRx=millis();if(result.length()<8192)result+=char(v);}
     }
     if (millis()-lastRx>=20 && (radioLine(result,"OK") || radioError(result) ||
         (command == "AT+CONN_STATE" && (radioLine(result,"+CONNECTED") || radioLine(result,"+DISCONNECT"))))) break;
@@ -674,6 +724,11 @@ void handleStatus() {
   body += ",\"board_id\":\"" + jsonEscape(WiFi.macAddress()) + "\"";
   body += ",\"connected\":";
   body += radioConnected ? "true" : "false";
+  long tx=liveTraffic(trafficTxBps,trafficTxMillis),rx=liveTraffic(trafficRxBps,trafficRxMillis);
+  body += ",\"traffic_tx_bps\":";
+  body += tx>=0?String(tx):String("null");
+  body += ",\"traffic_rx_bps\":";
+  body += rx>=0?String(rx):String("null");
   body += ",\"camera\":";
   body += cameraReady ? "true" : "false";
   body += ",\"battery_adc\":";
@@ -996,16 +1051,7 @@ void loop() {
   web.handleClient();
   // Zachowaj asynchroniczny komunikat parowania, ktory TX-AH moze
   // przeslac miedzy kolejnymi zapytaniami AT.
-  static String asyncRadio;
-  while (radio.available()) {
-    char c = (char)radio.read();
-    if (c == '\n' || c == '\r') {
-      asyncRadio.trim();
-      if (asyncRadio.indexOf("PAIR SUCCESS") >= 0) halowPairEvent = "PAIR SUCCESS";
-      if (asyncRadio.indexOf("PAIR FAIL") >= 0) halowPairEvent = "PAIR FAIL";
-      asyncRadio = "";
-    } else if (asyncRadio.length() < 200) asyncRadio += c;
-  }
+  while(radio.available()){int v=radio.read();if(v>=0)observeRadioByte(char(v));}
   checkHomeConnection();
   if (scanPending && millis()-scanStartedAt>15000) scanPending=false;
   if (!scanPending && millis() - lastStatusPoll >= 6000) {
